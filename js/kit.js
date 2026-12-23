@@ -27,7 +27,7 @@ export class Stage {
   }
   gl() { return renderer(); }
   draw(t, dt) {
-    const r = renderer(); if (!r) return;
+    const r = renderer(); if (!r) { document.documentElement.classList.add('nogl'); this.onfail?.(); this.live = false; return; }
     const w = this.c.clientWidth, h = this.c.clientHeight; if (!w || !h) return;
     if (!this.v) this.v = this.make(this);
     const dpr = Math.min(devicePixelRatio || 1, this.maxDpr), W = Math.round(w * dpr), H = Math.round(h * dpr);

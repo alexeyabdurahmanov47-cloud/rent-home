@@ -128,3 +128,6 @@ select,input:not([type=range]):not([type=file]),textarea{width:100%;min-height:4
 .hero .stick::before{content:'';position:absolute;inset:0 48% 0 0;background:linear-gradient(90deg,#050402 45%,#05040200);z-index:3;pointer-events:none;opacity:var(--h,1)}@media(max-width:900px){.hero .stick::before{display:none}}.big small{white-space:nowrap}
 .floors li:not(.on) p{display:none}.floors li p{margin-top:4px}@media(max-width:900px){.tower .floors h2{font-size:21px}}
 .gated .sug{display:none}
+/* пока Земля грузится или если 3D недоступно */
+#earth{background:#050402 url(../img/hero.webp) 100% 50%/cover}#earth.on{background:#050402}.nogl .hero{height:auto}.nogl .hint,.nogl #etags,.nogl .dragn{display:none}.nogl #tw{background:url(../img/r/int1.webp) center/cover}.nogl #ctaC{background:url(../img/r/house2_white.webp) center/cover;border-radius:24px}.nogl .l3{top:auto;bottom:80px;font-size:14px}
+@media(max-width:900px){#earth{background-position:78% 50%}}
