@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ARBITA</title>
+<meta name="claude:search" content="ARBITA is a rental marketplace website for apartments, rooms, houses, garages, offices, shops, warehouses and whole buildings around the world. Hosts state the minimum tenant age, so people over 18 can find a place that accepts them. It has a 3D model of central Tashkent, a listings catalogue with a map, 3D tours, an AI guide with routes, a tenant and host chat, a listing form and a dashboard. Turquoise look, in Russian, English and Uzbek, with prices in soʻm.">
+<meta name="description" content="ARBITA: аренда квартир, домов, гаражей и зданий по всему миру. Хозяева заранее пишут, с какого возраста сдают.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=Unbounded:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" id="skip" href="#page" onclick="event.preventDefault();document.getElementById('page').focus()">К содержанию</a>
+<div id="prog" aria-hidden="true"></div>
+<header id="top">
+  <a class="logo" href="#home" aria-label="ARBITA"><svg viewBox="0 0 44 44" aria-hidden="true"><ellipse cx="22" cy="24" rx="20" ry="7.500" transform="rotate(-24 22 24)"/><path d="M22 7 33 17v17H11V17z"/><path class="d" d="M18.500 34v-9h7v9z"/><circle cx="39" cy="15" r="3.600"/></svg><b>ARBITA</b></a>
+  <nav id="nav" aria-label="ARBITA"></nav>
+  <div class="tools"><div id="langs" role="group"></div><select id="cur"></select></div>
+</header>
+<main id="page" tabindex="-1"><section class="hero"><div class="stick"><div class="cap c0"><h1>Квартира, которую вам сдадут</h1><p>Укажите возраст, и ARBITA покажет только тех хозяев, которые готовы сдать жильё именно вам.</p></div></div></section></main>
+<footer id="foot"></footer>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
