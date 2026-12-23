@@ -48,8 +48,10 @@ export const CITIES = {
   capetown: ['ZA', 'Кейптаун', 'Cape Town', 'Keyptaun', -33.9249, 18.4241, 7.9, [['Обсерватори', 'Observatory', -33.9380, 18.4700]]],
 };
 
-export const TYPES = ['apartment', 'room', 'house', 'garage', 'office', 'shop', 'warehouse', 'building'];
-export const HOME = new Set(['apartment', 'room', 'house']);
+export const TYPES = ['apartment', 'room', 'house', 'dorm', 'garage', 'office', 'shop', 'warehouse', 'building'];
+export const HOME = new Set(['apartment', 'room', 'house', 'dorm']);
+// С какого возраста сдают: 0 — любой возраст. До 18 лет договор подписывает родитель или опекун.
+export const AGES = [0, 14, 16, 18, 21, 25];
 export const FLAGS = ['nodep', 'furnished', 'pets', 'kids', 'students', 'foreigners'];
 
 // Официальные курсы ЦБ Узбекистана на 23.12.2026: сколько сум стоит 1 единица
@@ -65,27 +67,29 @@ const HOSTS_L = ['Aziz', 'Madina', 'Timur', 'Nigora', 'Oleg', 'Sevara', 'Mark', 
 const PLAN = [['apartment', 1], ['apartment', 2], ['room', 1], ['office', 3], ['apartment', 1], ['shop', 1], ['house', 4], ['apartment', 3], ['garage', 1], ['room', 1], ['warehouse', 1], ['apartment', 2], ['building', 12], ['apartment', 1], ['house', 3], ['garage', 1]];
 
 function price(type, rooms, area, base, r) {
-  const k = { apartment: .62 + .38 * rooms, room: .46, house: .8 + .5 * rooms, garage: .13, office: area * .019, shop: area * .026, warehouse: area * .0062, building: area * .0105 }[type];
+  const k = { apartment: .62 + .38 * rooms, room: .46, dorm: .24, house: .8 + .5 * rooms, garage: .13, office: area * .019, shop: area * .026, warehouse: area * .0062, building: area * .0105 }[type];
   const p = base * k * (.88 + r() * .26);
   return Math.max(.3, p < 3 ? Math.round(p * 20) / 20 : Math.round(p * 10) / 10) * 1e6;
 }
 
 export function demoListings() {
   const out = []; let i = 0;
+  const YOUNG = new Set(['tashkent', 'samarkand', 'bukhara', 'fergana', 'namangan', 'nukus', 'almaty', 'astana', 'bishkek', 'dushanbe', 'moscow', 'kazan', 'istanbul', 'tbilisi', 'seoul', 'berlin', 'prague', 'london', 'toronto']);
   const DAY = 864e5, now = Date.now();
   for (const [key, c] of Object.entries(CITIES)) {
     c[7].forEach((d, di) => {
       const kinds = key === 'tashkent' ? [PLAN[di]] : c[7].length === 1 ? [PLAN[(i * 5 + 1) % 16], PLAN[(i * 3 + 4) % 16]] : [PLAN[(i * 7 + di * 3) % 16], ...(di ? [] : [PLAN[(i * 5 + 2) % 16]])];
+      if (YOUNG.has(key) && (!di || (key === 'tashkent' && di % 5 === 2))) kinds.push(['dorm', 1]);
       kinds.forEach(([type, rooms], ki) => {
         const r = rng(key + di + ki), h = Math.floor(r() * HOSTS.length);
-        const area = Math.round({ apartment: 20 + rooms * 19, room: 14, house: 45 + rooms * 26, garage: 19, office: 40 + rooms * 22, shop: 58, warehouse: 420, building: 1300 }[type] * (.9 + r() * .3));
-        const floors = { apartment: 4 + Math.floor(r() * 12), room: 5 + Math.floor(r() * 5), house: 1 + Math.floor(r() * 2), garage: 1, office: 8 + Math.floor(r() * 10), shop: 1, warehouse: 1, building: 4 + Math.floor(r() * 3) }[type];
+        const area = Math.round({ apartment: 20 + rooms * 19, room: 14, dorm: 11, house: 45 + rooms * 26, garage: 19, office: 40 + rooms * 22, shop: 58, warehouse: 420, building: 1300 }[type] * (.9 + r() * .3));
+        const floors = { apartment: [5, 9, 16][Math.floor(r() * 3)], room: 5 + Math.floor(r() * 5), dorm: 4, house: 1 + (i % 2), garage: 1, office: 8 + Math.floor(r() * 10), shop: 1, warehouse: 1, building: 4 + Math.floor(r() * 3) }[type];
         const flags = FLAGS.filter((f, fi) => r() < [.42, .74, .38, .55, .62, .58][fi] && (HOME.has(type) || f === 'nodep' || f === 'foreigners'));
-        const a = r();
+        const a = r(), age = type === 'dorm' ? [0, 14, 16][i % 3] : HOME.has(type) ? (a < .14 ? 0 : a < .24 ? 14 : a < .36 ? 16 : a < .78 ? 18 : a < .9 ? 21 : 25) : a < .75 ? 18 : a < .9 ? 21 : 25;
         out.push({
-          id: `${key}-${di + 1}${ki ? 'b' : ''}`, demo: true, type, rooms, area, floors, floor: Math.min(floors, 1 + Math.floor(r() * floors)),
-          cc: c[0], city: key, d, lat: d[2] + (ki ? .006 : 0), lon: d[3] + (ki ? -.004 : 0),
-          price: price(type, rooms, area, c[6], r), age: a < .7 ? 18 : a < .86 ? 21 : 25, flags,
+          id: `${key}-${di + 1}${['', 'b', 'c'][ki]}`, demo: true, type, rooms, area, floors, floor: Math.min(floors, 1 + Math.floor(r() * floors)),
+          cc: c[0], city: key, d, lat: d[2] + [0, .006, -.005][ki], lon: d[3] + [0, -.004, .006][ki],
+          price: price(type, rooms, area, c[6], r), age, flags,
           host: [HOSTS[h], HOSTS_L[h]], created: now - (((i * 37) % 61) / 61) * 27 * DAY - (i % 24) * 36e5 * .7, hue: Math.floor(r() * 5),
         });
         i++;

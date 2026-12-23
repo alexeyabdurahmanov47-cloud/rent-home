@@ -43,11 +43,11 @@ export async function post(m, to) {
   else save({ msgs: [...S.msgs, { ...msg, id }].slice(-400) });
   emit('chat');
 }
-const TYPES = new Set(['apartment', 'room', 'house', 'garage', 'office', 'shop', 'warehouse', 'building']);
+const TYPES = new Set(['apartment', 'room', 'house', 'dorm', 'garage', 'office', 'shop', 'warehouse', 'building']);
 const n = (v, a, b, d) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d), s = (v, k) => String(v ?? '').slice(0, k);
 function clean(l) { // чужие данные приводим к ожидаемому виду
   if (!TYPES.has(l.type) || !/^[\w-]+$/.test(l.id)) return null;
-  return { id: l.id, type: l.type, rooms: n(l.rooms, 1, 30, 1), area: n(l.area, 1, 1e6, 1), floors: n(l.floors, 1, 80, 1), floor: n(l.floor, 1, 80, 1), cc: s(l.cc, 2), cityText: s(l.cityText, 80), lat: n(l.lat, -84, 84, 0), lon: n(l.lon, -180, 180, 0), price: n(l.price, 0, 1e13, 0), age: [18, 21, 25].includes(+l.age) ? +l.age : 18, flags: Array.isArray(l.flags) ? l.flags.map(f => s(f, 20)) : [], host: [s(l.host?.[0] ?? l.host, 40), s(l.host?.[0] ?? l.host, 40)], contact: s(l.contact, 60), owner: s(l.owner, 200), reach: l.reach === true, desc: s(l.desc, 1200), created: n(l.created, 0, 9e15, Date.now()), hue: n(l.hue, 0, 4, 0), photos: Array.isArray(l.photos) ? l.photos.slice(0, 4).map(p => s(p, 400000)).filter(p => /^[\w-]+$/.test(p) || /^data:image\/jpeg;base64,[\w+/=]+$/.test(p)) : [] };
+  return { id: l.id, type: l.type, rooms: n(l.rooms, 1, 30, 1), area: n(l.area, 1, 1e6, 1), floors: n(l.floors, 1, 80, 1), floor: n(l.floor, 1, 80, 1), cc: s(l.cc, 2), cityText: s(l.cityText, 80), lat: n(l.lat, -84, 84, 0), lon: n(l.lon, -180, 180, 0), price: n(l.price, 0, 1e13, 0), age: [0, 14, 16, 18, 21, 25].includes(+l.age) ? +l.age : 18, flags: Array.isArray(l.flags) ? l.flags.map(f => s(f, 20)) : [], host: [s(l.host?.[0] ?? l.host, 40), s(l.host?.[0] ?? l.host, 40)], contact: s(l.contact, 60), owner: s(l.owner, 200), reach: l.reach === true, desc: s(l.desc, 1200), created: n(l.created, 0, 9e15, Date.now()), hue: n(l.hue, 0, 4, 0), photos: Array.isArray(l.photos) ? l.photos.slice(0, 4).map(p => s(p, 400000)).filter(p => /^[\w-]+$/.test(p) || /^data:image\/jpeg;base64,[\w+/=]+$/.test(p)) : [] };
 }
 export const photoUrl = p => (p.startsWith('data:') ? p : '/_blob/' + p);
 export async function publish(l, blobs) {

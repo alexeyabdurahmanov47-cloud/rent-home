@@ -1,5 +1,6 @@
 // Общая 3D-сцена: один WebGL-рендерер рисует все небольшие 3D-виды и копирует кадр в их 2D-холсты.
 const T = window.THREE;
+export const isTouch = matchMedia('(hover:none)').matches;
 export const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const isNight = () => true; // у сайта одна палитра: чёрный, жёлтый, синий
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -11,8 +12,7 @@ function renderer() {
   if (R || dead) return R;
   try {
     R = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-    R.setPixelRatio(1); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.setClearColor(0, 0);
-    R.toneMapping = T.NoToneMapping;
+    R.setPixelRatio(1); R.setClearColor(0, 0); R.toneMapping = T.ACESFilmicToneMapping;
   } catch (e) { dead = true; }
   return R;
 }
@@ -25,6 +25,7 @@ export class Stage {
     this.c = canvas; this.make = make; this.live = live && !reduced; this.dirty = true; this.visible = false; this.maxDpr = maxDpr;
     canvas._stage = this; this.ctx = canvas.getContext('2d'); stages.add(this); seen.observe(canvas); kick();
   }
+  gl() { return renderer(); }
   draw(t, dt) {
     const r = renderer(); if (!r) return;
     const w = this.c.clientWidth, h = this.c.clientHeight; if (!w || !h) return;
@@ -33,15 +34,14 @@ export class Stage {
     if (this.c.width !== W || this.c.height !== H) { this.c.width = W; this.c.height = H; }
     const s = r.getSize(new T.Vector2()); if (s.x < W || s.y < H) r.setSize(Math.max(s.x, W), Math.max(s.y, H), false);
     const cam = this.v.camera; cam.aspect = w / h; if (this.v.fit) this.v.fit(w / h); cam.updateProjectionMatrix();
-    this.v.tick?.(t, dt, this);
+    this.v.tick?.(t, dt, this); r.toneMappingExposure = this.v.tone || 1;
     r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true); r.clear(); r.render(this.v.scene, cam);
     this.ctx.clearRect(0, 0, W, H); this.ctx.drawImage(r.domElement, 0, r.domElement.height - H, W, H, 0, 0, W, H);
     this.after?.(w, h);
   }
   rebuild() { this.dispose(true); this.v = null; this.dirty = true; kick(); }
-  dispose(keep) {
-    this.v?.scene.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material._shared) [].concat(o.material).forEach(m => { m.map?.dispose(); m.dispose(); }); });
-    if (!keep) { stages.delete(this); seen.unobserve(this.c); }
+  dispose(keep) { // модели и текстуры общие и остаются в кэше
+    this.v?.dispose?.(); if (!keep) { stages.delete(this); seen.unobserve(this.c); }
   }
 }
 const frames = new Set();
