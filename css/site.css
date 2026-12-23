@@ -131,3 +131,4 @@ select,input:not([type=range]):not([type=file]),textarea{width:100%;min-height:4
 /* пока Земля грузится или если 3D недоступно */
 #earth{background:#050402 url(../img/hero.webp) 100% 50%/cover}#earth.on{background:#050402}.nogl .hero{height:auto}.nogl .hint,.nogl #etags,.nogl .dragn{display:none}.nogl #tw{background:url(../img/r/int1.webp) center/cover}.nogl #ctaC{background:url(../img/r/house2_white.webp) center/cover;border-radius:24px}.nogl .l3{top:auto;bottom:80px;font-size:14px}
 @media(max-width:900px){#earth{background-position:78% 50%}}
+.tower{height:780vh}@media(prefers-reduced-motion:reduce){.tower{height:auto}}

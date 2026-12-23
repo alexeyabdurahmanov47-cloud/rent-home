@@ -6,4 +6,6 @@ def den(n):
     u8=(s*255).round().astype(np.uint8);k=np.ones((3,3),np.uint8);mm=m.copy()
     for _ in range(6): q=cv2.dilate(u8,k);u8[mm]=q[mm];mm&=(q.sum(-1)==0)
     cv2.imwrite(f'out/{n}_lm.jpg',u8[...,::-1],[cv2.IMWRITE_JPEG_QUALITY,88]);return R
-for n in sys.argv[1:]: j=json.load(open(f'out/{n}.json'));j['LM']=den(n);json.dump(j,open(f'out/{n}.json','w'))
+if sys.argv[1]=='site': json.dump(dict(P=json.load(open('out/site_p.json'))['P'],LM=den('site'),LM1=den('siteg'),LM0=den('siteg0')),open('out/site_info.txt','w'))
+else:
+  for n in sys.argv[1:]: j=json.load(open(f'out/{n}.json'));j['LM']=den(n);json.dump(j,open(f'out/{n}.json','w'))
