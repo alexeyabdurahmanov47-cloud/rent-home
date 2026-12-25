@@ -18,7 +18,7 @@ const tl = new T.TextureLoader(), texs = new Map(), mats = new Map(), envs = new
 function tex(n, srgb, sc) { const k = n + srgb + sc; if (texs.has(k)) return texs.get(k); const t = tl.load(`tex/${n}.webp`, () => bump()); t.wrapS = t.wrapT = T.RepeatWrapping; t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = T.SRGBColorSpace; const s = Array.isArray(sc) ? sc : [sc, sc]; t.repeat.set(1 / s[0], 1 / s[1]); texs.set(k, t); return t; }
 const waiting = new Set(); const bump = () => waiting.forEach(f => f());
 export const onLoadTick = f => { waiting.add(f); return () => waiting.delete(f); };
-function material(name, lm, range, kind) {
+export function material(name, lm, range, kind) {
   const [base, side] = name.split('@'), key = base + '|' + (lm ? lm.uuid : kind); if (mats.has(key)) return mats.get(key);
   const d = MT[base] || [null, null, 1, .8, 0, '#cccccc'], m = new T.MeshStandardMaterial({ roughness: d[3], metalness: d[4], color: d[5] === 1 ? '#ffffff' : d[5] });
   if (d[0]) m.map = tex(d[0], true, d[2]); if (d[1]) { m.normalMap = tex(d[1] + '_n', false, d[2]); const k = base.startsWith('paint') ? .35 : 1; m.normalScale.set(k, k); }
@@ -32,7 +32,7 @@ const barkMat = () => { if (mats.has('bark')) return mats.get('bark'); const m =
 // ——— загрузка ———
 const gl = new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder), files = new Map();
 const file = n => { if (!files.has(n)) files.set(n, gl.loadAsync(`models/${n}.glb`).then(g => g.scene)); return files.get(n); };
-async function furnish(P) { // деревья, мебель, машины
+export async function furnish(P) { // деревья, мебель, машины
   const g = new T.Group();
   const ps = [...new Set(P.map(p => p[0]))]; await Promise.all(ps.map(async n => { const s = await file('p_' + n), leaf = /tree|shrub/.test(n); s.traverse(m => { if (!m.isMesh || m.userData.set) return; m.userData.set = 1; const q = m.material, N = q.name; q.aoMap = null; if (leaf) m.material = N.startsWith('leaf') ? leafMat() : barkMat(); else if (/^Paint/.test(N)) { q.color.set(/1/.test(N) ? '#c9ccd0' : '#26272b'); q.map = null; q.metalness = .55; q.roughness = .28; } else if (/Mystere/.test(N)) { q.map = null; q.color.set('#d9a21c'); } }); for (const [, p, r, k] of P.filter(q => q[0] === n)) { const c = s.clone(true); c.position.set(...p); c.rotation.y = r; c.scale.multiplyScalar(k); g.add(c); } }));
   return g;

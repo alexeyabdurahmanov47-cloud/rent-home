@@ -1,11 +1,13 @@
 import { CITIES, TYPES, HOME, FLAGS, RATES, AGES } from './data.js';
 import { t, lang, setLang, L, num, plural, ago, title, describe, TYPE_PL, ageT, rentT } from './i18n.js';
-import { S, save, on, emit, all, find, connect, publish, unpublish, photoUrl, messages, threadOf, canReach, post, myId, online, conv, money, short, shortU, median, city, district, where, liveRates, everything, moderate, admReset, adm, isAdmin, login, logout } from './store.js';
+import { S, save, on, emit, all, find, connect, publish, unpublish, photoUrl, messages, threadOf, canReach, post, myId, online, conv, money, short, shortU, median, city, district, where, liveRates } from './store.js';
 import { Stage, dragOrbit, reduced, isTouch, clamp, smooth, redrawAll, onFrame } from './kit.js';
 import { diorama, walk, picOf, insideFirst, modelOf } from './models.js';
 import { City } from './city.js';
 import { skyline } from './skyline.js';
 import { Earth } from './earth.js';
+import { adminPage } from './admin.js';
+import { startStats, seen } from './stats.js';
 import { MapView } from './map.js';
 import { geo, loadWorld, loadTash, km, route, nearestCity, countryAt, geocode, load } from './geo.js';
 
@@ -274,23 +276,7 @@ function dash() {
 }
 
 // ——— админ-панель ———
-function admin() {
-  if (!isAdmin()) {
-    place.innerHTML = `<section class="admin gate"><form id="ad-f" class="lock"><h1>${t('nAdm')}</h1><p>${t('adP')}</p><div class="fld"><label for="ad-p">${t('pass')}</label><input id="ad-p" type="password" autocomplete="current-password" aria-describedby="ad-e"><p class="err" id="ad-e" role="alert"></p></div><button class="btn" type="submit">${t('logIn')}</button></form></section>`;
-    const i = $('#ad-p'); i.focus({ preventScroll: true }); i.oninput = () => { $('#ad-e').textContent = ''; i.removeAttribute('aria-invalid'); };
-    $('#ad-f').onsubmit = async e => { e.preventDefault(); if (await login(i.value)) return go('admin', 1); $('#ad-e').textContent = t('badPass'); i.setAttribute('aria-invalid', true); i.select(); }; return;
-  }
-  place.innerHTML = `<section class="admin"><div class="wrap"><div class="head"><div><h1>${t('nAdm')}</h1><p class="note">${t('aNote')}</p></div><div class="adh"><button type="button" class="btn sm ghost" id="ad-r">${t('aReset')}</button><button type="button" class="btn sm ghost" id="ad-o">${t('logOut')}</button></div></div><div class="adk" id="ad-k"></div>
-    <div class="adt"><label class="vh" for="ad-q">${t('aFind')}</label><input id="ad-q" type="search" placeholder="${t('aFind')}"><label class="vh" for="ad-s">${t('aShow')}</label><select id="ad-s"><option value="">${t('aEvery')}</option><option value="hid">${t('aHid')}</option><option value="usr">${t('aUsr')}</option><option value="ed">${t('aEd')}</option>${TYPES.map(k => `<option value="${k}">${t(TYPE_PL[k])}</option>`).join('')}</select></div><ul class="adl" id="ad-l"></ul></div></section>`;
-  const stats = () => { const ls = everything(), a = adm(); $('#ad-k').innerHTML = [[ls.length, 'aAll'], [ls.filter(l => l.hidden).length, 'aHid'], [ls.filter(l => !l.demo).length, 'aUsr'], [Object.keys(a.edit).length, 'aEd']].map(([n, k]) => `<div><b>${num(n)}</b><span>${t(k)}</span></div>`).join(''); };
-  const row = l => `<li data-id="${l.id}" class="${l.hidden ? 'off' : ''}"><img src="${picOf(l, insideFirst(l))}" alt="" loading="lazy" width="96" height="72"><div class="who"><a href="#place-${l.id}">${esc(title(l))}</a><span>${esc(where(l))}, ${esc(cname(l.cc))}</span><span>${esc(l.host[lang() === 'ru' ? 0 : 1])}, ${ago(l.created)}</span></div><label><span>${t('aPrice')}</span><input inputmode="numeric" data-f="price" value="${num(l.price)}"></label><label><span>${t('aAge')}</span><select data-f="age">${AGES.map(a => `<option value="${a}" ${a === l.age ? 'selected' : ''}>${ageT(a)}</option>`).join('')}</select></label><div class="acts2"><button type="button" class="btn sm" data-a="hide">${t(l.hidden ? 'showB' : 'hideB')}</button><button type="button" class="btn sm ghost" data-a="del">${t('aDel')}</button></div></li>`;
-  const draw = () => { const q = $('#ad-q').value.trim().toLowerCase(), f = $('#ad-s').value, a = adm(); const ls = everything().filter(l => (!f || (f === 'hid' ? l.hidden : f === 'usr' ? !l.demo : f === 'ed' ? a.edit[l.id] : l.type === f)) && (!q || `${title(l)} ${where(l)} ${cname(l.cc)} ${l.host.join(' ')} ${l.id}`.toLowerCase().includes(q))).sort((x, y) => !!x.demo - !!y.demo || y.created - x.created); $('#ad-l').innerHTML = ls.map(row).join('') || `<li class="none">${t('aNone')}</li>`; stats(); }; draw();
-  $('#ad-q').oninput = draw; $('#ad-s').onchange = draw; $('#ad-o').onclick = () => { logout(); go('admin', 1); };
-  const sure = (b, txt, f) => { if (b.dataset.q) return f(); const was = b.textContent; b.dataset.q = 1; b.textContent = txt; b.classList.add('danger'); setTimeout(() => { if (b.isConnected) { delete b.dataset.q; b.textContent = was; b.classList.remove('danger'); } }, 5000); };
-  $('#ad-r').onclick = e => sure(e.currentTarget, t('aResetQ'), () => { admReset(); toast(t('savedOk')); go('admin', 1); });
-  $('#ad-l').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; const li = b.closest('li'), id = li.dataset.id, l = everything().find(x => x.id === id); if (b.dataset.a === 'hide') { moderate(id, 'hide', !l.hidden); toast(t(l.hidden ? 'shOk' : 'hidOk')); li.outerHTML = row({ ...l, hidden: !l.hidden }); stats(); $(`[data-id="${id}"] [data-a=hide]`).focus(); } else sure(b, t('aDelQ'), async () => { b.disabled = true; try { if (l.demo) moderate(id, 'del'); else await unpublish(id); li.remove(); toast(t('delOk')); stats(); } catch (x) { b.disabled = false; toast(t('loadErr')); } }); };
-  $('#ad-l').onchange = e => { const i = e.target.closest('[data-f]'); if (!i) return; const id = i.closest('li').dataset.id; if (i.dataset.f === 'age') moderate(id, 'edit', { age: +i.value }); else { const n = +i.value.replace(/\D/g, ''); if (!(n > 0)) { i.setAttribute('aria-invalid', true); toast(t('ePrice')); return; } i.removeAttribute('aria-invalid'); i.value = num(n); moderate(id, 'edit', { price: n }); } toast(t('savedOk')); stats(); };
-}
+const admin = () => adminPage({ place, go, toast, esc, cname, onClean: f => clean.push(f) });
 
 // ——— навигация ———
 const NAV = [['home', 'nHome', 'home'], ['catalog', 'nCat', 'grid'], ['route', 'nRoute', 'spark'], ['chat', 'nChat', 'chat'], ['dashboard', 'nDash', 'chart']];
@@ -302,7 +288,7 @@ function chrome() {
 const ROUTES = { home, catalog, place: detail, chat: chats, route: ai, host, dashboard: dash, admin };
 let pending = null;
 function render() {
-  const h = decodeURIComponent(location.hash.slice(1)) || 'home', m = h.match(/^(home|catalog|place|chat|route|host|dashboard|admin)(?:-(.+))?$/), name = m ? m[1] : 'home'; clean.forEach(f => f()); clean = []; page = { name, arg: m?.[2] }; document.body.dataset.page = name; chrome(); ROUTES[name](m?.[2]); reveal(place); document.title = name === 'home' ? 'ARBITA' : `${name === 'place' && find(m[2]) ? title(find(m[2])) : t({ catalog: 'nCat', route: 'nRoute', chat: 'nChat', host: 'nHost', dashboard: 'nDash', place: 'nCat', admin: 'nAdm' }[name])}, ARBITA`; $('#foot').hidden = name === 'route' || name === 'chat';
+  const h = decodeURIComponent(location.hash.slice(1)) || 'home', m = h.match(/^(home|catalog|place|chat|route|host|dashboard|admin)(?:-(.+))?$/), name = m ? m[1] : 'home'; clean.forEach(f => f()); clean = []; page = { name, arg: m?.[2] }; document.body.dataset.page = name; chrome(); ROUTES[name](m?.[2]); reveal(place); if (name !== 'admin') seen(name); document.title = name === 'home' ? 'ARBITA' : `${name === 'place' && find(m[2]) ? title(find(m[2])) : t({ catalog: 'nCat', route: 'nRoute', chat: 'nChat', host: 'nHost', dashboard: 'nDash', place: 'nCat', admin: 'nAdm' }[name])}, ARBITA`; $('#foot').hidden = name === 'route' || name === 'chat';
 }
 let click = [innerWidth / 2, innerHeight / 2]; addEventListener('pointerdown', e => { click = [e.clientX, e.clientY]; }, true);
 function nav(keep) { const y = scrollY, run = () => { render(); scrollTo(0, keep ? y : 0); }; if (keep || reduced || !document.startViewTransition || document.hidden) return run(); const s = document.documentElement.style; s.setProperty('--cx', click[0] + 'px'); s.setProperty('--cy', click[1] + 'px'); try { document.startViewTransition(run); } catch (e) { run(); } }
@@ -315,5 +301,5 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-age]
 $('#cur').onchange = e => setCur(e.target.value);
 const bar = $('#prog'), hd = $('#top'); addEventListener('scroll', () => { const d = document.documentElement; bar.style.transform = `scaleX(${scrollY / Math.max(1, d.scrollHeight - innerHeight)})`; hd.classList.toggle('solid', scrollY > 30); }, { passive: true });
 on('listings', () => { if (page.name === 'catalog' || page.name === 'route') page.redraw?.(); if (page.name === 'place' && $('.empty')) page.redraw?.(); }); on('chat', () => page?.chat?.()); on('rates', () => page.rates?.());
-setLang(S.lang); geo.names = await Promise.race([load('countries'), new Promise(r => setTimeout(() => r({}), 2500))]).catch(() => ({})); render(); loadWorld().then(() => { if (!Object.keys(geo.names).length || (page.name === 'home' && $('.land b')?.textContent.length === 2)) nav(1); }).catch(() => 0); connect(); liveRates();
+setLang(S.lang); geo.names = await Promise.race([load('countries'), new Promise(r => setTimeout(() => r({}), 2500))]).catch(() => ({})); render(); loadWorld().then(() => { if (!Object.keys(geo.names).length || (page.name === 'home' && $('.land b')?.textContent.length === 2)) nav(1); }).catch(() => 0); connect(); liveRates(); startStats();
 document.documentElement.classList.add('ready');
