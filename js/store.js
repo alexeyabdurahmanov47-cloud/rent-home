@@ -2,7 +2,7 @@
 import { demoListings, CITIES, RATES } from './data.js';
 import { num, t, locale, lang, L, D2, title } from './i18n.js';
 const KEY = 'arbita.v1', bus = new EventTarget();
-const def = { lang: 'ru', cur: 'UZS', age: 18, fav: [], msgs: [], mine: [], local: [], me: null, draft: null };
+const def = { lang: 'ru', cur: 'UZS', age: 18, fav: [], msgs: [], mine: [], local: [], adm: null, me: null, draft: null };
 let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
 export const S = { ...def, ...saved };
 if (!Array.isArray(S.msgs)) S.msgs = [];
@@ -10,7 +10,17 @@ export const save = p => { Object.assign(S, p); try { localStorage.setItem(KEY, 
 export const on = (e, f) => bus.addEventListener(e, f);
 export const emit = e => bus.dispatchEvent(new Event(e));
 const demo = demoListings(); let remote = [];
-export const all = () => [...remote, ...S.local.filter(l => !remote.some(r => r.id === l.id)), ...demo];
+// Правки админа: скрытые, удалённые и изменённые объявления
+export const adm = () => ({ hide: [], del: [], edit: {}, ...(S.adm || {}) });
+export const everything = () => { const a = adm(); return [...remote, ...S.local.filter(l => !remote.some(r => r.id === l.id)), ...demo].filter(l => !a.del.includes(l.id)).map(l => ({ ...l, ...a.edit[l.id], hidden: a.hide.includes(l.id) })); };
+export const all = () => everything().filter(l => !l.hidden);
+export function moderate(id, what, v) { const a = adm(); if (what === 'hide') a.hide = v ? [...new Set([...a.hide, id])] : a.hide.filter(x => x !== id); if (what === 'del') a.del = [...new Set([...a.del, id])]; if (what === 'edit') a.edit = { ...a.edit, [id]: { ...a.edit[id], ...v } }; save({ adm: a }); emit('listings'); }
+export const admReset = () => { save({ adm: null }); emit('listings'); };
+// Вход в админку. Сайт статический, поэтому это замок от случайных глаз, а не защита данных.
+const PASS = 'a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3';
+export const isAdmin = () => { try { return sessionStorage.getItem('arbita.adm') === PASS; } catch (e) { return false; } };
+export async function login(p) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p)), h = [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); if (h !== PASS) return false; try { sessionStorage.setItem('arbita.adm', h); } catch (e) {} return true; }
+export const logout = () => { try { sessionStorage.removeItem('arbita.adm'); } catch (e) {} };
 export const find = id => all().find(l => l.id === id);
 let db = null, assets = null, uid = null, admin = false, boxes = new Map(), inbox = [];
 // Переписка арендатора лежит в его личном разделе; читают её он сам и хозяева с правом редактора
