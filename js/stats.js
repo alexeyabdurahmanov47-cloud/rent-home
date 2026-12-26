@@ -25,7 +25,15 @@ async function start() {
 // Пока вкладка открыта перед глазами, раз в 30 секунд сообщаем «я здесь». Несколько вкладок считаются за одного человека.
 function beat() { if (document.hidden || !counted()) return; const n = Date.now(), b = mem().b || 0; if (n - b < BEAT && n >= b) return; keep({ b: n }); hit('beat').catch(() => 0); }
 export function seen(page) { if (!counted()) return; try { const k = 'arbita.p.' + page; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { return; } hit('p-' + page).catch(() => 0); }
-export const registered = () => { if (NS && !bot && !mem()?.off) hit('reg').catch(() => 0); }; // общее число регистраций, без имён
+// Регистрации без своей базы: ник, ID и дата записываются в новые счётчики начальным значением (по 7 байт в каждом).
+// Записать поверх чужого нельзя, но прочитать может любой, кто разберётся в коде, поэтому пароли, телефоны и заказы сюда не идут.
+export const canShare = !!NS && !bot;
+async function create(k, v) { const r = await fetch(`${API}/create/${NS}/${k}?initializer=${v}`, { cache: 'no-store', keepalive: true, referrerPolicy: 'no-referrer' }); if (!r.ok && r.status !== 409) throw r.status; }
+export const nextReg = () => hit('reg'), regVisit = n => hit('rv-' + n).catch(() => 0);
+export async function announce(n, u) {
+  const nk = new TextEncoder().encode(u.nick), b = new Uint8Array(Math.ceil((9 + nk.length) / 7) * 7), dv = new DataView(b.buffer); b[0] = nk.length; dv.setUint32(1, +u.id.slice(3)); dv.setUint32(5, Math.floor(u.created / 1000)); b.set(nk, 9);
+  for (let i = 0; i < b.length; i += 7) { let v = 0n; for (let k = 0; k < 7; k++) v = v << 8n | BigInt(b[i + k]); await create(`r-${n}-${i / 7}`, v << 6n | 32n); }
+}
 export const startStats = () => start();
 
 // ——— чтение для админ-панели ———
@@ -42,4 +50,14 @@ export function listen({ onCount, onBeat, onError }) {
   const open = () => { if (dead) return; last = null; es = new EventSource(`${API}/stream/${NS}/beat`); es.onmessage = m => { let v; try { v = JSON.parse(m.data).value; } catch (e) { return; } fails = 0; if (last !== null && v > last) { for (let i = 0; i < Math.min(500, v - last); i++) ev.push(Date.now()); onBeat?.(v - last); } last = v; }; es.onerror = () => { es.close(); if (dead) return; if (++fails > 3) onError?.(); setTimeout(open, Math.min(30e3, 2000 * fails)); }; }; open();
   const id = setInterval(() => { const n = Date.now(), age = n - t0; ev = ev.filter(x => n - x < 60e3); let v = age < 61e3 ? ev.filter(x => n - x < 30.5e3).length : Math.round(ev.length / 2 + .01); if (counted() && !document.hidden) v = Math.max(1, v); hist = [...hist, v].slice(-7); onCount([...hist].sort((a, b) => a - b)[hist.length >> 1], age > 32e3, Math.min(1, age / 32e3)); }, 1000);
   return () => { dead = true; es?.close(); clearInterval(id); };
+}
+// Все, кто зарегистрировался, с любых устройств: от новых к старым
+const chunk = async k => { for (let i = 0; i < 3; i++) { await slot(); const r = await fetch(`${API}/get/${NS}/${k}`, { cache: 'no-store', referrerPolicy: 'no-referrer' }); if (r.status === 404) return null; if (r.ok) { let v = BigInt((await r.text()).match(/"value"\s*:\s*(\d+)/)?.[1] || 0) >> 6n; const o = new Uint8Array(7); for (let q = 6; q >= 0; q--) { o[q] = Number(v & 255n); v >>= 8n; } return o; } if (r.status !== 429) throw Error(r.status); await wait(10500); } throw Error('429'); };
+export async function registrations(cb, stop = () => false) {
+  const KEY2 = 'arbita.ppl.' + NS; let c = {}; try { c = JSON.parse(localStorage.getItem(KEY2)) || {}; } catch (e) {} const total = await get('reg'); cb([], total); const out = [];
+  for (let n = total; n > Math.max(0, total - 500) && !stop(); n--) {
+    if (!c[n]) { const a = await chunk(`r-${n}-0`); if (!a || a[0] < 2 || a[0] > 80) continue; const b = [...a], need = Math.ceil((9 + a[0]) / 7); let bad = false; for (let i = 1; i < need; i++) { const x = await chunk(`r-${n}-${i}`); if (!x) { bad = true; break; } b.push(...x); } if (bad) continue; const u = new Uint8Array(b), dv = new DataView(u.buffer); c[n] = { n, nick: new TextDecoder().decode(u.slice(9, 9 + a[0])).slice(0, 20), id: 'AR-' + String(dv.getUint32(1)).padStart(8, '0'), created: dv.getUint32(5) * 1000 }; try { localStorage.setItem(KEY2, JSON.stringify(c)); } catch (e) {} }
+    out.push({ ...c[n] }); cb(out, total);
+  }
+  for (const u of out.slice(0, 40)) { if (stop()) return; u.visits = 1 + await get('rv-' + u.n); cb(out, total); }
 }

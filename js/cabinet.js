@@ -2,7 +2,6 @@
 import { t, lang, num, title } from './i18n.js';
 import { S, find, where, money } from './store.js';
 import { cloud, user, signUp, signIn, signOut, nickOk, myOrders, addOrder, setOrder } from './account.js';
-import { registered } from './stats.js';
 const $ = q => document.querySelector(q), day = n => new Date(Date.now() + n * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 export const dt = v => new Date(v).toLocaleDateString({ ru: 'ru-RU', en: 'en-GB', uz: 'uz-UZ' }[lang()], { day: 'numeric', month: 'short', year: 'numeric' });
 export const ST = { new: 'zNew', ok: 'zOk', no: 'zNo', cancel: 'zCan' };
@@ -14,7 +13,7 @@ export function authForm(box, { go, toast, esc, next }) {
     <div class="fld"><label for="au-n">${t('acNick')}</label><input id="au-n" maxlength="20" autocomplete="username" aria-describedby="au-nh">${mode === 'up' ? `<small id="au-nh">${t('acNickH')}</small>` : ''}</div><div class="fld"><label for="au-p">${t('pass')}</label><input id="au-p" type="password" maxlength="100" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}">${mode === 'up' ? `<small>${t('acPassH')}</small>` : ''}</div><p class="err" id="au-e" role="alert"></p><button class="btn big" type="submit">${t(mode === 'up' ? 'acUpB' : 'logIn')}</button>${cloud ? '' : `<p class="note">${t('acLocal')}</p>`}</form><img src="img/r/int3.webp" alt="" width="720" height="600"></div>`;
   const f = $('#au'), er = $('#au-e'), n = $('#au-n'), p = $('#au-p'); f.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; authForm(box, { go, toast, esc, next }); });
   const bad = (i, k) => { er.textContent = k; i.setAttribute('aria-invalid', true); i.focus(); }; [n, p].forEach(i => i.oninput = () => { er.textContent = ''; i.removeAttribute('aria-invalid'); });
-  f.onsubmit = async e => { e.preventDefault(); if (!nickOk(n.value)) return bad(n, t('acNickE')); if (p.value.length < 6) return bad(p, t('acPassE')); const b = f.querySelector('[type=submit]'); b.disabled = true; try { if (mode === 'up') { await signUp(n.value, p.value); registered(); } else await signIn(n.value, p.value); toast(t('acHi', { n: user().nick })); go(next || 'account', 1); } catch (x) { b.disabled = false; bad(x.code === 'taken' ? n : p, errT(x)); } };
+  f.onsubmit = async e => { e.preventDefault(); if (!nickOk(n.value)) return bad(n, t('acNickE')); if (p.value.length < 6) return bad(p, t('acPassE')); const b = f.querySelector('[type=submit]'); b.disabled = true; try { if (mode === 'up') await signUp(n.value, p.value); else await signIn(n.value, p.value); toast(t('acHi', { n: user().nick })); go(next || 'account', 1); } catch (x) { b.disabled = false; bad(x.code === 'taken' ? n : p, errT(x)); } };
 }
 const wrap = (place, inner) => { place.innerHTML = `<section class="band acc"><div class="wrap" id="ac">${inner}</div></section>`; };
 

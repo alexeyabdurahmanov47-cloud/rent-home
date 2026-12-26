@@ -1,5 +1,6 @@
 // Аккаунты и заказы. С FIREBASE в js/config.js — общая база, без него — только этот браузер.
 import { FIREBASE as F } from './config.js';
+import { canShare, nextReg, announce, regVisit } from './stats.js';
 const KEY = 'arbita.acc', bus = new EventTarget(), read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }, D = { users: [], orders: [], cur: null, tok: null, ...read() };
 const put = p => { Object.assign(D, p); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} };
 export const cloud = !!(F?.apiKey && F?.projectId), onAcc = f => bus.addEventListener('acc', f), ping = () => bus.dispatchEvent(new Event('acc'));
@@ -26,7 +27,7 @@ export async function signUp(nick, pass) {
   nick = nick.trim().replace(/\s+/g, ' '); const now = Date.now(), u = { nick, id: newId(), created: now, last: now, visits: 1 };
   if (cloud) { keepTok(await sendAuth('signUp', { email: await mail(nick), password: pass })); try { await doc(`/users/${D.tok.u}`, 'PATCH', pack(u)); } catch (e) { put({ tok: null }); throw e; } put({ cur: u }); }
   else { if (D.users.some(x => low(x.nick) === low(nick))) throw new AccError('taken'); const salt = hex(crypto.getRandomValues(new Uint8Array(16))); put({ users: [...D.users, { ...u, salt, hash: await slow(pass, salt) }], cur: u.id }); }
-  mark(); ping(); return user();
+  mark(); share(); ping(); return user();
 }
 export async function signIn(nick, pass) {
   if (cloud) { keepTok(await sendAuth('signInWithPassword', { email: await mail(nick), password: pass })); let u; try { u = open(await doc(`/users/${D.tok.u}`)); } catch (e) { if (e.code !== 'none') { put({ tok: null }); throw e; } const now = Date.now(); u = { nick: nick.trim().replace(/\s+/g, ' '), id: newId(), created: now, last: now, visits: 0 }; await doc(`/users/${D.tok.u}`, 'PATCH', pack(u)); } delete u.key; put({ cur: u }); }
@@ -35,8 +36,11 @@ export async function signIn(nick, pass) {
 }
 export const signOut = () => { put({ cur: null, tok: null }); ping(); };
 const SES = 'arbita.accv'; function mark(count) { try { if (sessionStorage.getItem(SES) === user()?.id) return; sessionStorage.setItem(SES, user()?.id || ''); } catch (e) { return; } if (count) visit(); }
-async function visit() { const u = user(); if (!u) return; const n = { last: Date.now(), visits: (u.visits || 0) + 1 }; if (cloud) { try { await doc(`/users/${D.tok.u}?updateMask.fieldPaths=last&updateMask.fieldPaths=visits`, 'PATCH', pack({ ...n })); put({ cur: { ...u, ...n } }); } catch (e) {} } else put({ users: D.users.map(x => x.id === u.id ? { ...x, ...n } : x) }); }
-export const startAcc = () => { if (user()) mark(1); };
+async function visit() { const u = user(); if (!u) return; const n = { last: Date.now(), visits: (u.visits || 0) + 1 }; if (cloud) { try { await doc(`/users/${D.tok.u}?updateMask.fieldPaths=last&updateMask.fieldPaths=visits`, 'PATCH', pack({ ...n })); put({ cur: { ...u, ...n } }); } catch (e) {} } else { edit(u.id, n); if (u.sent) regVisit(u.n); } }
+// Без своей базы сообщаем владельцу ник и ID через счётчик. Если связь оборвалась, досылаем при следующем заходе.
+let busy = false; const edit = (id, p) => put({ users: D.users.map(x => x.id === id ? { ...x, ...p } : x) });
+async function share() { const u = user(); if (cloud || !canShare || !u || u.sent || busy) return; busy = true; try { let n = u.n; if (!n) { n = await nextReg(); edit(u.id, { n }); } await announce(n, u); edit(u.id, { sent: 1 }); } catch (e) {} busy = false; }
+export const startAcc = () => { if (user()) mark(1); share(); };
 
 // ——— заказы: new → ok | no | cancel ———
 export async function addOrder(o) { const u = user(); if (!u) throw new AccError('denied'); const key = 'Z' + Date.now().toString().slice(-6) + String(crypto.getRandomValues(new Uint8Array(1))[0] % 90 + 10), b = { uid: cloud ? D.tok.u : u.id, nick: u.nick, who: u.id, ...o, status: 'new', at: Date.now() }; if (cloud) await doc(`/orders/${key}?currentDocument.exists=false`, 'PATCH', pack(b)); else put({ orders: [{ key, ...b }, ...D.orders] }); return { key, ...b }; }
