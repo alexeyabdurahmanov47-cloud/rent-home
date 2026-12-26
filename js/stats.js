@@ -25,6 +25,7 @@ async function start() {
 // Пока вкладка открыта перед глазами, раз в 30 секунд сообщаем «я здесь». Несколько вкладок считаются за одного человека.
 function beat() { if (document.hidden || !counted()) return; const n = Date.now(), b = mem().b || 0; if (n - b < BEAT && n >= b) return; keep({ b: n }); hit('beat').catch(() => 0); }
 export function seen(page) { if (!counted()) return; try { const k = 'arbita.p.' + page; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { return; } hit('p-' + page).catch(() => 0); }
+export const registered = () => { if (NS && !bot && !mem()?.off) hit('reg').catch(() => 0); }; // общее число регистраций, без имён
 export const startStats = () => start();
 
 // ——— чтение для админ-панели ———

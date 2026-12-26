@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return request.auth != null; }
+    function owner() { return me() && exists(/databases/$(db)/documents/meta/admin) && get(/databases/$(db)/documents/meta/admin).data.uid == request.auth.uid; }
+    // Владелец сайта: первый, кто нажал «Я владелец сайта» в админ-панели. Потом сменить можно только в консоли Firebase.
+    match /meta/admin {
+      allow get: if me();
+      allow create: if me() && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid;
+    }
+    // Человек видит и меняет только себя, весь список видит только владелец
+    match /users/{u} {
+      function ok() { let d = request.resource.data; return d.keys().hasOnly(['nick', 'id', 'created', 'last', 'visits']) && d.nick is string && d.nick.size() >= 2 && d.nick.size() <= 20 && d.id is string && d.id.matches('AR-[0-9]{8}') && d.created is int && d.last is int && d.visits is int; }
+      allow get: if me() && (request.auth.uid == u || owner());
+      allow list: if owner();
+      allow create: if me() && request.auth.uid == u && ok();
+      allow update: if me() && request.auth.uid == u && ok() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['nick', 'id', 'created']);
+    }
+    match /orders/{o} {
+      function shape() { let d = request.resource.data; return d.keys().hasOnly(['uid', 'nick', 'who', 'l', 'title', 'place', 'price', 'months', 'from', 'dep', 'sum', 'status', 'at']) && d.nick is string && d.nick.size() <= 20 && d.title is string && d.title.size() <= 120 && d.place is string && d.place.size() <= 160 && d.sum is int && d.price is int && d.months is int && d.at is int; }
+      allow read: if me() && (resource.data.uid == request.auth.uid || owner());
+      allow create: if me() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'new' && shape();
+      allow update: if me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && ((owner() && request.resource.data.status in ['ok', 'no']) || (resource.data.uid == request.auth.uid && resource.data.status == 'new' && request.resource.data.status == 'cancel'));
+    }
+  }
+}

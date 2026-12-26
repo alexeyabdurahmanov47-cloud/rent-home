@@ -8,6 +8,8 @@ import { skyline } from './skyline.js';
 import { Earth } from './earth.js';
 import { adminPage } from './admin.js';
 import { startStats, seen } from './stats.js';
+import { account as accPage, buy as buyPage } from './cabinet.js';
+import { user, onAcc, startAcc } from './account.js';
 import { MapView } from './map.js';
 import { geo, loadWorld, loadTash, km, route, nearestCity, countryAt, geocode, load } from './geo.js';
 
@@ -135,7 +137,7 @@ function detail(id) {
   const sim = all().filter(x => x.id !== l.id && (x.type === l.type || HOME.has(x.type) === HOME.has(l.type))).sort((a, b) => (km(l, a) + (a.type === l.type ? 0 : 400)) - (km(l, b) + (b.type === l.type ? 0 : 400))).slice(0, 4);
   place.innerHTML = `<section class="det"><div class="wrap dg"><div class="view"><a class="backl" href="#catalog">${ic('left')}${t('back')}</a><canvas id="v3" aria-label="3D"></canvas><img id="vph" alt="" hidden><div class="tabs" role="group"><button type="button" data-v="0" aria-pressed="true">${t('outside')}</button><button type="button" data-v="1" aria-pressed="false">${t('inside')}</button>${ph.map((p, i) => `<button type="button" data-p="${i}" aria-pressed="false">${t('photos')} ${i + 1}</button>`).join('')}</div><p class="dragn">${t('drag')}</p></div>
     <aside class="side"><h1>${esc(title(l))}</h1><p class="loc">${esc(where(l))}, ${esc(cname(l.cc))}</p><p class="big">${money(l.price)}<small>${t('mo')}</small></p><p class="alt">${other.map(c => `≈ ${money(l.price, c)}`).join(' &nbsp; ')}</p><p class="agebox ${l.age > S.age ? 'no' : ''}">${rentT(l.age)}</p>${l.age > S.age ? `<p class="warn">${t('tooYoung', { a: l.age, n: S.age })}</p>` : S.age < 18 ? `<p class="note">${t('minorB')}</p>` : ''}
-    <div class="acts"><a class="btn" href="#chat${S.mine.includes(l.id) ? '' : '-' + l.id}">${ic('chat')}${t(S.mine.includes(l.id) ? 'nChat' : 'write')}</a><button type="button" class="btn ghost" id="d-f" aria-pressed="${S.fav.includes(l.id)}">${ic('heart')}<span>${t(S.fav.includes(l.id) ? 'saved' : 'save')}</span></button></div><p class="hostl">${t('hostN')}: <b>${esc(l.host[lang() === 'ru' ? 0 : 1])}</b>${l.contact ? `<br>${t('contact')}: <b>${esc(l.contact)}</b>` : ''}</p></aside></div></section>
+    <div class="acts">${S.mine.includes(l.id) || l.age > S.age ? '' : `<a class="btn" href="#buy-${l.id}">${t('zBtn')}</a>`}<a class="btn ghost" href="#chat${S.mine.includes(l.id) ? '' : '-' + l.id}">${ic('chat')}${t(S.mine.includes(l.id) ? 'nChat' : 'write')}</a><button type="button" class="btn ghost" id="d-f" aria-pressed="${S.fav.includes(l.id)}">${ic('heart')}<span>${t(S.fav.includes(l.id) ? 'saved' : 'save')}</span></button></div><p class="hostl">${t('hostN')}: <b>${esc(l.host[lang() === 'ru' ? 0 : 1])}</b>${l.contact ? `<br>${t('contact')}: <b>${esc(l.contact)}</b>` : ''}</p></aside></div></section>
   <section class="band"><div class="wrap two"><div data-r><h2>${t('about')}</h2><p class="desc" id="d-desc">${esc(describe(l))}</p>${l.desc ? `<button type="button" class="btn sm ghost" id="d-tr">${t('transl')}</button>` : ''}<p class="note">${t('plan')}${l.demo ? ' ' + t('demo') : ''}</p></div><div data-r><dl class="specs">${specs.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><ul class="conds">${FLAGS.filter(f => HOME.has(l.type) || f === 'nodep' || f === 'foreigners').map(f => `<li class="${l.flags.includes(f) ? 'y' : 'n'}">${t(f)}</li>`).join('')}</ul></div></div></section>
   <section class="band"><div class="wrap"><h2 data-r>${t('wayH')}</h2><div class="wayg">${wayHtml()}<div id="d-map"></div></div></div></section>
   <section class="band"><div class="wrap"><h2 data-r>${t('similar')}</h2><div class="grid four">${sim.map(x => card(x)).join('')}</div></div></section>`;
@@ -278,22 +280,24 @@ function dash() {
 // ——— админ-панель ———
 const admin = () => adminPage({ place, go, toast, esc, cname, onClean: f => clean.push(f) });
 
+const ctx = { place, go, toast, esc, picOf, insideFirst }, account = () => accPage(ctx), buy = id => buyPage(ctx, id);
+
 // ——— навигация ———
 const NAV = [['home', 'nHome', 'home'], ['catalog', 'nCat', 'grid'], ['route', 'nRoute', 'spark'], ['chat', 'nChat', 'chat'], ['dashboard', 'nDash', 'chart']];
 function chrome() {
   $('#nav').innerHTML = NAV.map(([h, k, i]) => `<a href="#${h}" ${page?.name === h ? 'aria-current="page"' : ''}>${ic(i)}<span class="lg">${t(k)}</span><span class="sm">${t(k === 'nRoute' ? 'nRouteS' : k)}</span></a>`).join('') + `<a class="add" href="#host" ${page?.name === 'host' ? 'aria-current="page"' : ''}>${ic('plus')}<span class="lg">${t('nHost')}</span><span class="sm">${t('nHostS')}</span></a>`;
-  $('#langs').innerHTML = ['ru', 'en', 'uz'].map(l => `<button type="button" data-l="${l}" aria-pressed="${lang() === l}">${{ ru: 'Рус', en: 'Eng', uz: 'O‘zb' }[l]}</button>`).join(''); $('#langs').setAttribute('aria-label', t('lang')); $('#cur').innerHTML = curOpts(S.cur); $('#cur').setAttribute('aria-label', t('curr')); $('#skip').textContent = t('skip');
-  $('#foot').innerHTML = `<div class="wrap ft"><div><strong>ARBITA</strong><p>${t('footP')}</p></div><nav>${[...NAV, ['host', 'nHost'], ['admin', 'nAdm']].map(([h, k]) => `<a href="#${h}">${t(k)}</a>`).join('')}</nav><p class="note">${t('footM')}</p></div>`;
+  $('#langs').innerHTML = ['ru', 'en', 'uz'].map(l => `<button type="button" data-l="${l}" aria-pressed="${lang() === l}">${{ ru: 'Рус', en: 'Eng', uz: 'O‘zb' }[l]}</button>`).join(''); $('#langs').setAttribute('aria-label', t('lang')); $('#cur').innerHTML = curOpts(S.cur); $('#cur').setAttribute('aria-label', t('curr')); $('#skip').textContent = t('skip'); { const u = user(), a = $('#me'); a.innerHTML = u ? `<b>${esc([...u.nick][0].toUpperCase())}</b>` : `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg>`; a.setAttribute('aria-label', u ? `${t('nAcc')}: ${u.nick}` : t('nAcc')); page?.name === 'account' ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
+  $('#foot').innerHTML = `<div class="wrap ft"><div><strong>ARBITA</strong><p>${t('footP')}</p></div><nav>${[...NAV, ['host', 'nHost'], ['account', 'nAcc'], ['admin', 'nAdm']].map(([h, k]) => `<a href="#${h}">${t(k)}</a>`).join('')}</nav><p class="note">${t('footM')}</p></div>`;
 }
-const ROUTES = { home, catalog, place: detail, chat: chats, route: ai, host, dashboard: dash, admin };
+const ROUTES = { home, catalog, place: detail, chat: chats, route: ai, host, dashboard: dash, admin, account, buy };
 let pending = null;
 function render() {
-  const h = decodeURIComponent(location.hash.slice(1)) || 'home', m = h.match(/^(home|catalog|place|chat|route|host|dashboard|admin)(?:-(.+))?$/), name = m ? m[1] : 'home'; clean.forEach(f => f()); clean = []; page = { name, arg: m?.[2] }; document.body.dataset.page = name; chrome(); ROUTES[name](m?.[2]); reveal(place); if (name !== 'admin') seen(name); document.title = name === 'home' ? 'ARBITA' : `${name === 'place' && find(m[2]) ? title(find(m[2])) : t({ catalog: 'nCat', route: 'nRoute', chat: 'nChat', host: 'nHost', dashboard: 'nDash', place: 'nCat', admin: 'nAdm' }[name])}, ARBITA`; $('#foot').hidden = name === 'route' || name === 'chat';
+  const h = decodeURIComponent(location.hash.slice(1)) || 'home', m = h.match(/^(home|catalog|place|chat|route|host|dashboard|admin|account|buy)(?:-(.+))?$/), name = m ? m[1] : 'home'; clean.forEach(f => f()); clean = []; page = { name, arg: m?.[2] }; document.body.dataset.page = name; chrome(); ROUTES[name](m?.[2]); reveal(place); if (name !== 'admin') seen(name); document.title = name === 'home' ? 'ARBITA' : `${name === 'place' && find(m[2]) ? title(find(m[2])) : t({ catalog: 'nCat', route: 'nRoute', chat: 'nChat', host: 'nHost', dashboard: 'nDash', place: 'nCat', admin: 'nAdm', account: 'nAcc', buy: 'zH' }[name])}, ARBITA`; $('#foot').hidden = name === 'route' || name === 'chat';
 }
 let click = [innerWidth / 2, innerHeight / 2]; addEventListener('pointerdown', e => { click = [e.clientX, e.clientY]; }, true);
 function nav(keep) { const y = scrollY, run = () => { render(); scrollTo(0, keep ? y : 0); }; if (keep || reduced || !document.startViewTransition || document.hidden) return run(); const s = document.documentElement.style; s.setProperty('--cx', click[0] + 'px'); s.setProperty('--cy', click[1] + 'px'); try { document.startViewTransition(run); } catch (e) { run(); } }
 function go(h, keep) { if (location.hash.slice(1) === h || (keep && page)) nav(keep); else location.hash = h; }
-addEventListener('hashchange', () => { if (/^#(home|catalog|place-.+|chat(-.+)?|route(-.+)?|host|dashboard|admin)?$/.test(location.hash)) nav(); });
+addEventListener('hashchange', () => { if (/^#(home|catalog|place-.+|chat(-.+)?|route(-.+)?|host|dashboard|admin|account|buy-.+)?$/.test(location.hash)) nav(); });
 function setAge(n) { save({ age: clamp(n, 1, 99) }); ['f-age', 'c-age', 'k-age'].forEach(i => { const e = document.getElementById(i); if (e) e.textContent = S.age; }); }
 function setCur(c) { save({ cur: c }); nav(1); toast(`${t('curr')}: ${c === 'UZS' ? t('som') : c}`); }
 function fav(id) { save({ fav: S.fav.includes(id) ? S.fav.filter(x => x !== id) : [id, ...S.fav] }); $$(`[data-fav="${id}"]`).forEach(b => { b.setAttribute('aria-pressed', S.fav.includes(id)); b.classList.add('pop'); }); }
@@ -301,5 +305,5 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-age]
 $('#cur').onchange = e => setCur(e.target.value);
 const bar = $('#prog'), hd = $('#top'); addEventListener('scroll', () => { const d = document.documentElement; bar.style.transform = `scaleX(${scrollY / Math.max(1, d.scrollHeight - innerHeight)})`; hd.classList.toggle('solid', scrollY > 30); }, { passive: true });
 on('listings', () => { if (page.name === 'catalog' || page.name === 'route') page.redraw?.(); if (page.name === 'place' && $('.empty')) page.redraw?.(); }); on('chat', () => page?.chat?.()); on('rates', () => page.rates?.());
-setLang(S.lang); geo.names = await Promise.race([load('countries'), new Promise(r => setTimeout(() => r({}), 2500))]).catch(() => ({})); render(); loadWorld().then(() => { if (!Object.keys(geo.names).length || (page.name === 'home' && $('.land b')?.textContent.length === 2)) nav(1); }).catch(() => 0); connect(); liveRates(); startStats();
+setLang(S.lang); geo.names = await Promise.race([load('countries'), new Promise(r => setTimeout(() => r({}), 2500))]).catch(() => ({})); render(); loadWorld().then(() => { if (!Object.keys(geo.names).length || (page.name === 'home' && $('.land b')?.textContent.length === 2)) nav(1); }).catch(() => 0); connect(); liveRates(); startStats(); startAcc(); onAcc(() => chrome());
 document.documentElement.classList.add('ready');

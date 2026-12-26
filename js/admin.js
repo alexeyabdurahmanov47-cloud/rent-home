@@ -7,6 +7,9 @@ import { picOf, insideFirst } from './models.js';
 import { skyline } from './skyline.js';
 import { vault, tower, scaleOf } from './ops.js';
 import { NS, SITE_URL, counted, setCounted, dayKey, get, days, listen } from './stats.js';
+import { cloud, access, claim, people, allOrders, setOrder } from './account.js';
+import { DEMO } from './demo-people.js';
+import { dt, ST, errT } from './cabinet.js';
 const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)];
 const PAGES = [['home', 'nHome'], ['catalog', 'nCat'], ['place', 'oPlace'], ['route', 'nRoute'], ['chat', 'nChat'], ['host', 'nHost'], ['dashboard', 'nDash']];
 let tab = 'ov';
@@ -21,10 +24,10 @@ function gate({ place, go }) {
 }
 
 function panel(x) {
-  const { place, go, esc, onClean } = x; tab = tab === 'ls' ? 'ls' : 'ov'; const ls = everything();
-  place.innerHTML = `<section class="adm"><aside><h1>${t('nAdm')}</h1><nav aria-label="${t('nAdm')}"><button type="button" data-tab="ov" ${tab === 'ov' ? 'aria-current="page"' : ''}>${t('oOv')}</button><button type="button" data-tab="ls" ${tab === 'ls' ? 'aria-current="page"' : ''}>${t('oLs')}<b>${num(ls.length)}</b></button></nav><button type="button" class="out" id="ad-o">${t('logOut')}</button></aside><div class="amain" id="ad-m"></div></section>`;
+  const { place, go, esc, onClean } = x; tab = { ov: 1, us: 1, or: 1, ls: 1 }[tab] ? tab : 'ov'; const ls = everything();
+  place.innerHTML = `<section class="adm"><aside><h1>${t('nAdm')}</h1><nav aria-label="${t('nAdm')}">${[['ov', 'oOv'], ['us', 'uT'], ['or', 'uO'], ['ls', 'oLs']].map(([k, n]) => `<button type="button" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ''}>${t(n)}${k === 'ls' ? `<b>${num(ls.length)}</b>` : ''}</button>`).join('')}</nav><button type="button" class="out" id="ad-o">${t('logOut')}</button></aside><div class="amain" id="ad-m"></div></section>`;
   $$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; go('admin', 1); }); $('#ad-o').onclick = () => { logout(); go('admin', 1); };
-  (tab === 'ls' ? listings : overview)({ ...x, m: $('#ad-m') });
+  ({ ls: listings, us: users, or: orders }[tab] || overview)({ ...x, m: $('#ad-m') });
 }
 
 // ——— обзор ———
@@ -52,6 +55,26 @@ function overview({ m, esc, onClean }) {
   const id = setInterval(() => { if (!document.hidden) top().catch(fail); }, 20e3); onClean(() => clearInterval(id)); fine(t('oWait', { n: 32 }));
   const stop = listen({ onCount: (n, ok, k) => { if (gone) return; st.online = n; roll($('#n-on'), n); fine(ok ? t('oLive') : t('oWait', { n: Math.max(1, Math.ceil(32 * (1 - k))) })); }, onBeat: () => { st.pulse = 1; }, onError: fail }); onClean(stop);
   $('#ad-me').onchange = e => { setCounted(e.target.checked); };
+}
+
+// ——— люди и заказы ———
+async function guard(m, x) { // с общей базой список открыт только владельцу
+  let a; try { a = await access(); } catch (e) { if (m.isConnected) m.innerHTML = `<div class="apan off"><p>${errT(e)}</p></div>`; return false; } if (!m.isConnected) return false; if (a === 'ok') return true;
+  m.innerHTML = `<div class="apan off"><h2>${t(x.head)}</h2><p>${t({ login: 'uLog', claim: 'uClaim', denied: 'uDen' }[a])}</p>${a === 'claim' ? `<button type="button" class="btn" id="u-c">${t('uClaimB')}</button>` : `<a class="btn" href="#account">${t('nAcc')}</a>`}</div>`; if (a === 'claim') $('#u-c').onclick = async e => { e.currentTarget.disabled = true; try { await claim(); } catch (y) { x.toast(errT(y)); } x.go('admin', 1); }; return false;
+}
+async function users(x) {
+  const { m, esc } = x; if (!await guard(m, { ...x, head: 'uT' })) return; let real = [], ord = []; try { [real, ord] = await Promise.all([people(), allOrders()]); } catch (e) { m.innerHTML = `<div class="apan off"><p>${errT(e)}</p></div>`; return; } if (!m.isConnected) return; let q = '', f = '', lim = 25; const cnt = {}; ord.forEach(o => { cnt[o.who] = (cnt[o.who] || 0) + 1; });
+  m.innerHTML = `<div class="adk ppl"><div><b id="u-a">…</b><span>${t('uAll')}</span></div><div><b id="u-r">…</b><span>${t('uReg')}</span></div><div><b>${num(real.length)}</b><span>${t('uSee')}</span></div><div class="dm"><b>${num(DEMO.length)}</b><span>${t('uDemo')}</span></div></div><p class="note">${cloud ? '' : t('uLoc') + ' '}${t('uDemoN')}</p>
+    <div class="adt two2"><label class="vh" for="u-q">${t('uFind')}</label><input id="u-q" type="search" placeholder="${t('uFind')}"><label class="vh" for="u-f">${t('aShow')}</label><select id="u-f"><option value="">${t('uF1')}</option><option value="r">${t('uF2')}</option><option value="d">${t('uF3')}</option></select></div>
+    <div class="scroll"><table class="utb"><thead><tr><th>${t('acNick')}</th><th>ID</th><th>${t('uKind')}</th><th>${t('uFirst')}</th><th>${t('uLast')}</th><th class="n">${t('acVis')}</th><th class="n">${t('uO')}</th></tr></thead><tbody id="u-l"></tbody></table></div><button type="button" class="btn ghost more" id="u-m" hidden></button>`;
+  const draw = () => { const ls = [...real, ...DEMO].filter(u => (!f || (f === 'd') === !!u.demo) && (!q || `${u.nick} ${u.id}`.toLowerCase().includes(q))); $('#u-l').innerHTML = ls.slice(0, lim).map(u => `<tr class="${u.demo ? 'dm' : ''}"><th scope="row"><span class="ava s">${esc([...u.nick][0].toUpperCase())}</span>${esc(u.nick)}</th><td class="mono">${esc(u.id)}</td><td><span class="pill ${u.demo ? 'h' : ''}">${t(u.demo ? 'uDemo' : 'uReal')}</span></td><td>${dt(u.created)}</td><td>${dt(u.last)}</td><td class="n">${num(u.visits)}</td><td class="n">${u.demo ? '–' : num(cnt[u.id] || 0)}</td></tr>`).join('') || `<tr><td colspan="7" class="none">${t('uNo')}</td></tr>`; const b = $('#u-m'); b.hidden = ls.length <= lim; b.textContent = t('oMore', { n: Math.min(25, ls.length - lim) }); }; draw();
+  $('#u-q').oninput = e => { q = e.target.value.trim().toLowerCase(); lim = 25; draw(); }; $('#u-f').onchange = e => { f = e.target.value; lim = 25; draw(); }; $('#u-m').onclick = () => { lim += 25; draw(); };
+  for (const [k, id] of [['people', '#u-a'], ['reg', '#u-r']]) (NS ? get(k) : Promise.reject()).then(v => { const e = $(id); if (e) e.textContent = num(v); }).catch(() => { const e = $(id); if (e) e.textContent = '–'; });
+}
+async function orders(x) {
+  const { m, esc, toast } = x; if (!await guard(m, { ...x, head: 'uO' })) return; let ls; try { ls = await allOrders(); } catch (e) { m.innerHTML = `<div class="apan off"><p>${errT(e)}</p></div>`; return; } if (!m.isConnected) return;
+  m.innerHTML = `${cloud ? '' : `<p class="note">${t('uLoc')}</p>`}${ls.length ? `<ul class="ords adm2">${ls.map(o => `<li><div><b><a href="#place-${esc(o.l)}">${esc(o.title)}</a></b><span>${esc(o.place)}</span></div><div><span>${esc(o.nick)}</span><b class="mono">${esc(o.who)}</b></div><div><span>${esc(o.key)}</span><b>${esc(t('zFrom', { d: dt(o.from), n: num(o.months) }))}</b></div><div><span>${t('start')}</span><b>${num(o.sum)} ${t('som')}</b></div><span class="pill s-${esc(o.status)}">${t(ST[o.status] || 'zNew')}</span>${o.status === 'new' ? `<div class="acts2"><button type="button" class="btn sm" data-k="${esc(o.key)}" data-s="ok">${t('uYes')}</button><button type="button" class="btn sm ghost" data-k="${esc(o.key)}" data-s="no">${t('uNope')}</button></div>` : '<i></i>'}</li>`).join('')}</ul>` : `<div class="apan off"><h2>${t('uO')}</h2><p>${t('uOrdN')}</p></div>`}`;
+  m.onclick = async e => { const b = e.target.closest('[data-k]'); if (!b) return; b.disabled = true; try { await setOrder(b.dataset.k, b.dataset.s); toast(t('savedOk')); orders(x); } catch (y) { b.disabled = false; toast(errT(y)); } };
 }
 
 // ——— объявления ———
