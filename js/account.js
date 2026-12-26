@@ -1,6 +1,6 @@
 // Аккаунты и заказы. С FIREBASE в js/config.js — общая база, без него — только этот браузер.
 import { FIREBASE as F } from './config.js';
-import { canShare, nextReg, announce, regVisit } from './stats.js';
+import { canShare, nextReg, announce, regVisit, linkGuest } from './stats.js';
 const KEY = 'arbita.acc', bus = new EventTarget(), read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }, D = { users: [], orders: [], cur: null, tok: null, ...read() };
 const put = p => { Object.assign(D, p); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} };
 export const cloud = !!(F?.apiKey && F?.projectId), onAcc = f => bus.addEventListener('acc', f), ping = () => bus.dispatchEvent(new Event('acc'));
@@ -39,7 +39,7 @@ const SES = 'arbita.accv'; function mark(count) { try { if (sessionStorage.getIt
 async function visit() { const u = user(); if (!u) return; const n = { last: Date.now(), visits: (u.visits || 0) + 1 }; if (cloud) { try { await doc(`/users/${D.tok.u}?updateMask.fieldPaths=last&updateMask.fieldPaths=visits`, 'PATCH', pack({ ...n })); put({ cur: { ...u, ...n } }); } catch (e) {} } else { edit(u.id, n); if (u.sent) regVisit(u.n); } }
 // Без своей базы сообщаем владельцу ник и ID через счётчик. Если связь оборвалась, досылаем при следующем заходе.
 let busy = false; const edit = (id, p) => put({ users: D.users.map(x => x.id === id ? { ...x, ...p } : x) });
-async function share() { const u = user(); if (cloud || !canShare || !u || u.sent || busy) return; busy = true; try { let n = u.n; if (!n) { n = await nextReg(); edit(u.id, { n }); } await announce(n, u); edit(u.id, { sent: 1 }); } catch (e) {} busy = false; }
+async function share() { const u = user(); if (cloud || !canShare || !u || u.sent || busy) return; busy = true; try { let n = u.n; if (!n) { n = await nextReg(); edit(u.id, { n }); } await announce(n, u); await linkGuest(n); edit(u.id, { sent: 1 }); } catch (e) {} busy = false; }
 export const startAcc = () => { if (user()) mark(1); share(); };
 
 // ——— заказы: new → ok | no | cancel ———

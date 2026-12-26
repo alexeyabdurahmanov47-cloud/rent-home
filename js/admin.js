@@ -6,7 +6,7 @@ import { Stage, dragOrbit, reduced } from './kit.js';
 import { picOf, insideFirst } from './models.js';
 import { skyline } from './skyline.js';
 import { vault, tower, scaleOf } from './ops.js';
-import { NS, SITE_URL, counted, setCounted, dayKey, get, days, listen, registrations } from './stats.js';
+import { NS, SITE_URL, counted, setCounted, dayKey, get, days, listen, registrations, journal, myGuest } from './stats.js';
 import { cloud, access, claim, people, allOrders, setOrder } from './account.js';
 import { DEMO, EX_DAY } from './demo-people.js';
 import { dt, ST, errT } from './cabinet.js';
@@ -31,6 +31,13 @@ function panel(x) {
 }
 
 // ——— обзор ———
+// Живой журнал настоящих заходов
+function visitors(el, { esc, onClean }) {
+  if (!NS) return; el.innerHTML = `<div class="apan jr"><h2><i class="dot"></i>${t('jH')}</h2><p class="sub">${t('jP')} ${t('jWho')}</p><ul id="j-l"><li class="none">${t('zLoad')}</li></ul><button type="button" class="btn sm ghost" id="j-m" hidden>${t('jMore')}</button></div>`;
+  const loc = v => new Date(v + 5 * 36e5).toISOString(), today = () => loc(Date.now()).slice(0, 10), when = v => { const l = loc(v), s = Date.now() - v; return s < 60e3 ? t('jNow') : (l.slice(0, 10) === today() ? '' : `${+l.slice(8, 10)}.${l.slice(5, 7)}, `) + l.slice(11, 16); }; let last = [];
+  const draw = (rows, more) => { last = [rows, more]; const u = $('#j-l'); if (!u) return; u.innerHTML = rows.map(r => { const p = r.p || {}, n = p.reg?.nick || t('jG', { n: r.g }); return `<li class="${r.fresh ? 'fresh' : ''}"><span class="ava s">${p.reg ? esc([...n][0].toUpperCase()) : r.g}</span><div><b>${esc(n)}</b>${r.g === myGuest() ? `<em>${t('jMe')}</em>` : ''}<span>${p.reg ? esc(p.reg.id) + ', ' : ''}${r.p ? `${t(p.phone ? 'jPh' : 'jPc')}, ${t(p.uz ? 'jUz' : 'jOt')}, ${t(p.first && r.at - p.first < 60e3 ? 'jNew' : 'jBack')}` : '…'}</span></div><time>${when(r.at)}</time></li>`; }).join('') || `<li class="none">${t('jNone', { d: dt(Date.UTC(2026, 11, 26, 17)) })}</li>`; $('#j-m').hidden = !more || !rows.length; };
+  const j = journal(draw, () => { const u = $('#j-l'); if (u && !last[0]?.length) u.innerHTML = `<li class="none">${t('oErr')}</li>`; }), id = setInterval(() => last[0]?.length && draw(...last), 30e3); $('#j-m').onclick = e => { const b = e.currentTarget; b.disabled = true; j.more(20).then(() => { b.disabled = false; }); }; onClean(() => { j.stop(); clearInterval(id); });
+}
 let ex = false;
 function overview(x) {
   const { m, go } = x, box = document.createElement('div'); m.innerHTML = `<div class="seg exs" role="group" aria-label="${t('eSw')}"><button type="button" data-e="0" aria-pressed="${!ex}">${t('eReal')}</button><button type="button" data-e="1" aria-pressed="${ex}">${t('eEx')}</button></div>`; m.append(box);
@@ -49,15 +56,16 @@ function sample({ m, esc }) {
   const dc = $('#ad-d'), dl = $('#ad-dl'), ds = { one: 1, az: -.14, el: .2, min: .04, max: 1, hot: -1, rows: D.map(d => ({ label: lab(d), v: cnt(d) })) }, sk = new Stage(dc, skyline(ds)); dragOrbit(dc, ds); sk.after = (w, h) => { const p = ds.proj?.(w, h) || []; [...dl.children].forEach((e, i) => { if (p[i]) e.style.transform = `translate(${p[i][0]}px,${p[i][1]}px) translate(-50%,-100%)`; }); };
   const pick = d => { day = d; [...dl.children].forEach(b => { b.classList.toggle('hot', b.dataset.d === d); b.setAttribute('aria-pressed', b.dataset.d === d); }); $('#ad-day').innerHTML = `<h3>${t('eCame', { d: lab(d), n: num(cnt(d)) })}</h3><ul class="came">${[...(by[d] || [])].sort((a, b) => a[1][0] - b[1][0]).map(([u, v]) => `<li><b>${esc(u.nick)}</b><span>${v.map(hm).join(', ')}</span></li>`).join('')}</ul>`; }; dl.onclick = e => { const b = e.target.closest('[data-d]'); if (b) pick(b.dataset.d); }; pick(day);
 }
-function live({ m, esc, onClean }) {
+function live(x) {
+  const { m, esc, onClean } = x;
   if (!NS) { m.innerHTML = `<div class="apan off"><h2>${t('oNow')}</h2><p>${t('oOff')}</p><a class="btn" href="${SITE_URL}#admin" target="_blank" rel="noopener">${t('oOpen')}</a></div>`; return; }
   const today = dayKey(), D = Array.from({ length: 14 }, (_, i) => dayKey(13 - i)), lab = d => `${+d.slice(8)}.${d.slice(5, 7)}`;
   m.innerHTML = `<div class="live"><div class="nums"><div class="now"><h2><i class="dot"></i>${t('oNow')}</h2><b id="n-on" aria-live="polite">0</b><p id="n-st"></p></div><dl><div><dt>${t('oPpl')}</dt><dd id="n-people">…</dd></div><div><dt>${t('oDay')}</dt><dd id="n-day">…</dd></div><div><dt>${t('oVis')}</dt><dd id="n-visits">…</dd></div></dl></div>
-    <figure class="house"><canvas id="ad-t" aria-hidden="true"></canvas><figcaption><b>${t('oHouse')}</b><span><i class="w"></i>${t('oW1')}</span><span><i class="g"></i>${t('oW2')}</span><span id="n-per"></span></figcaption></figure></div>
+    <figure class="house"><canvas id="ad-t" aria-hidden="true"></canvas><figcaption><b>${t('oHouse')}</b><span><i class="w"></i>${t('oW1')}</span><span><i class="g"></i>${t('oW2')}</span><span id="n-per"></span></figcaption></figure></div><div id="ad-j"></div>
     <div class="apan"><h2>${t('oDays')}</h2><div class="d3"><canvas id="ad-d" aria-hidden="true"></canvas><div id="ad-dl"></div></div><table class="vh"><caption>${t('oDays')}</caption><tbody id="ad-db"></tbody></table></div>
     <div class="a3"><div class="apan"><h2>${t('oHrs')}</h2><p class="sub">${t('oHrsN')}</p><div class="hrs" id="ad-h"></div></div><div class="apan"><h2>${t('oPg')}</h2><div class="bars" id="ad-pg"></div></div><div class="apan"><h2>${t('oWho')}</h2><div class="bars" id="ad-w"></div></div></div>
     <div class="apan how"><div><h2>${t('oHow')}</h2><p>${t('oHowP')}</p></div><label class="sw2"><input type="checkbox" id="ad-me" ${counted() ? 'checked' : ''}><span>${t('oMe')}</span></label></div>`;
-  let gone = false; onClean(() => { gone = true; }); const st = { people: 0, online: 0, az: -.55, el: .16, min: .03, max: .6 }, cv = $('#ad-t'); new Stage(cv, tower(st), { maxDpr: 1.5 }); dragOrbit(cv, st);
+  visitors($('#ad-j'), x); let gone = false; onClean(() => { gone = true; }); const st = { people: 0, online: 0, az: -.55, el: .16, min: .03, max: .6 }, cv = $('#ad-t'); new Stage(cv, tower(st), { maxDpr: 1.5 }); dragOrbit(cv, st);
   const roll = (e, v) => { if (!e || gone) return; const a = +e.dataset.v || 0; e.dataset.v = v; if (reduced || a === v) { e.textContent = num(v); return; } const t0 = performance.now(), f = n => { if (+e.dataset.v !== v || !e.isConnected) return; const k = Math.min(1, (n - t0) / 700); e.textContent = num(a + (v - a) * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
   const stx = $('#n-st'), fail = () => { if (!gone) { stx.textContent = t('oErr'); stx.classList.add('bad'); } }, fine = s => { stx.classList.remove('bad'); stx.textContent = s; };
   const ppl = v => { st.people = v; roll($('#n-people'), v); $('#n-per').textContent = t('oHouseN', { n: num(scaleOf(v)) }); };
@@ -85,10 +93,10 @@ async function users(x) {
   const head = `<thead><tr><th>${t('acNick')}</th><th>ID</th><th>${t('uFirst')}</th><th class="n">${t('acVis')}</th></tr></thead>`, row = u => `<tr><th scope="row"><span class="ava s">${esc([...u.nick][0]?.toUpperCase() || '?')}</span>${esc(u.nick)}</th><td class="mono">${esc(u.id)}</td><td>${dt(u.created)}</td>${u.demo ? `<td>${dt(u.last)}, ${new Date(u.last + 5 * 36e5).toISOString().slice(11, 16)}</td>` : ''}<td class="n">${u.visits ? num(u.visits) : '…'}</td></tr>`, hit = u => !q || `${u.nick} ${u.id}`.toLowerCase().includes(q);
   m.innerHTML = `<div class="adk ppl"><div><b id="u-a">…</b><span>${t('uAll')}</span></div><div><b id="u-r">…</b><span>${t('uReg')}</span></div><div><b id="u-g">…</b><span>${t('uSee')}</span></div></div><label class="vh" for="u-q">${t('uFind')}</label><input id="u-q" class="uq" type="search" placeholder="${t('uFind')}">
     <h2>${t('uWho')}</h2><p class="note">${t('uLoc')}</p><div class="scroll"><table class="utb">${head}<tbody id="u-l"></tbody></table></div>
-    <h2 class="ex">${t('uDemo')}</h2><p class="note">${t('uDemoN', { n: DEMO.length })}</p><div class="scroll"><table class="utb dm">${head.replace('<th class="n">', `<th>${t('eLast')}</th><th class="n">`)}<tbody id="u-d"></tbody></table></div><button type="button" class="btn ghost more" id="u-m" hidden></button>`;
+    <div id="u-j"></div><h2 class="ex">${t('uDemo')}</h2><p class="note">${t('uDemoN', { n: DEMO.length })}</p><div class="scroll"><table class="utb dm">${head.replace('<th class="n">', `<th>${t('eLast')}</th><th class="n">`)}<tbody id="u-d"></tbody></table></div><button type="button" class="btn ghost more" id="u-m" hidden></button>`;
   const draw = () => { if (gone) return; const r = (real || []).filter(hit), d = DEMO.filter(hit), none = k => `<tr><td colspan="5" class="none">${k}</td></tr>`; $('#u-l').innerHTML = r.map(row).join('') || none(err || (real === null ? t('zLoad') : t(q ? 'uNo' : 'uYet'))); $('#u-d').innerHTML = d.slice(0, lim).map(row).join('') || none(t('uNo')); const b = $('#u-m'); b.hidden = d.length <= lim; b.textContent = t('oMore', { n: Math.min(25, d.length - lim) }); }; draw();
   $('#u-q').oninput = e => { q = e.target.value.trim().toLowerCase(); lim = 25; draw(); }; $('#u-m').onclick = () => { lim += 25; draw(); };
-  let all = null, reg = null; const top = () => { if (gone) return; if (all !== null) $('#u-a').textContent = num(all); if (reg !== null) $('#u-r').textContent = num(reg); if (all !== null && reg !== null) $('#u-g').textContent = num(Math.max(0, all - reg)); };
+  visitors($('#u-j'), x); let all = null, reg = null; const top = () => { if (gone) return; if (all !== null) $('#u-a').textContent = num(all); if (reg !== null) $('#u-r').textContent = num(reg); if (all !== null && reg !== null) $('#u-g').textContent = num(Math.max(0, all - reg)); };
   if (NS) get('people').then(v => { all = v; top(); }).catch(() => 0); else $('#u-a').textContent = $('#u-g').textContent = '–';
   try { if (cloud || !NS) { real = await people(); reg = real.length; top(); draw(); } else await registrations((ls, n) => { reg = n; if (ls.length || !n) real = ls; top(); draw(); }, () => gone); if (real === null) { real = []; draw(); } } catch (e) { err = NS && !cloud ? t('oErr') : errT(e); draw(); }
 }
